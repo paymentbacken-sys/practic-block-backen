@@ -239,75 +239,89 @@ select option:nth-child(odd){background-color:#fff;}
 
 
 
-.expiry-modal{
+.luxury-expiry-modal{
   position:fixed;
-  top:0; left:0;
+  top:0;
+  left:0;
   width:100%;
   height:100%;
-  background:rgba(0,0,0,0.55);
+  background:rgba(0,0,0,0.65);
   display:none;
   justify-content:center;
   align-items:center;
-  z-index:9999;
+  z-index:99999;
   animation:fadeIn 0.4s ease;
 }
 
-.expiry-box{
-  width:320px;
-  max-width:90%;
+.luxury-expiry-box{
+  width:360px;
+  max-width:92%;
   background:linear-gradient(160deg,#ffffff,#e0f2f1);
-  border-radius:16px;
-  box-shadow:0 10px 30px rgba(0,0,0,0.35);
+  border-radius:20px;
+  box-shadow:0 15px 40px rgba(0,0,0,0.4);
   text-align:center;
-  padding:25px 20px;
+  padding:28px 22px;
   animation:popupScale 0.4s ease;
 }
 
-.expiry-icon{
-  font-size:42px;
-  margin-bottom:8px;
-}
-
-.expiry-box h2{
-  margin:8px 0;
-  color:#c62828;
-  font-size:22px;
-}
-
-.expiry-box p{
-  font-size:14px;
-  color:#333;
-  margin:14px 0 20px;
-  line-height:1.5;
-}
-
-.expiry-buttons{
+.luxury-warning-ring{
+  width:70px;
+  height:70px;
+  margin:auto;
+  border-radius:50%;
+  background:linear-gradient(135deg,#ffebee,#ffcdd2);
   display:flex;
   justify-content:center;
-  gap:10px;
+  align-items:center;
+  box-shadow:0 0 18px rgba(198,40,40,0.35);
+}
+
+.luxury-warning-icon{
+  font-size:38px;
+  color:#c62828;
+  font-weight:bold;
+}
+
+.luxury-expiry-box h2{
+  margin:14px 0 10px;
+  color:#b71c1c;
+  font-size:23px;
+}
+
+.luxury-expiry-box p{
+  font-size:14px;
+  color:#333;
+  margin:15px 0 22px;
+  line-height:1.6;
+}
+
+.luxury-expiry-buttons{
+  display:flex;
+  justify-content:center;
+  gap:12px;
   flex-wrap:wrap;
 }
 
-.renew-btn{
+.luxury-renew-btn{
   text-decoration:none;
   background:linear-gradient(135deg,#ff9800,#f57c00);
   color:white;
-  padding:10px 16px;
-  border-radius:8px;
+  padding:11px 18px;
+  border-radius:10px;
   font-size:13px;
   font-weight:bold;
-  box-shadow:0 4px 8px rgba(0,0,0,0.25);
+  box-shadow:0 4px 10px rgba(0,0,0,0.25);
 }
 
-.later-btn{
+.luxury-later-btn{
   background:linear-gradient(135deg,#009688,#00796B);
   color:white;
   border:none;
-  padding:10px 16px;
-  border-radius:8px;
+  padding:11px 18px;
+  border-radius:10px;
   cursor:pointer;
   font-size:13px;
-  box-shadow:0 4px 8px rgba(0,0,0,0.25);
+  box-shadow:0 4px 10px rgba(0,0,0,0.25);
 }
 
 @keyframes fadeIn{
