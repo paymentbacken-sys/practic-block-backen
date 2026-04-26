@@ -5,8 +5,7 @@ const fs = require("fs");
 
 const app = express();
 
-app.set("trust proxy", true); // IMPORTANT FOR RENDER REAL IP
-
+app.set("trust proxy", true);
 app.use(cors());
 app.use(express.json());
 
@@ -18,13 +17,29 @@ let students = JSON.parse(fs.readFileSync("students.json"));
 
 
 // ===============================
-// ACTIVE LIVE SESSIONS
+// ADMIN EMAILS NEVER EXPIRE
 // ===============================
-let activeSessions = {};
+const ADMIN_EMAILS = [
+  "g10.educational.platform@gmail.com",
+  "g10.educational.platform2@gmail.com",
+  "g10.educational.platform3@gmail.com"
+];
 
 
 // ===============================
-// BLOCKED FAKE LOGIN ATTEMPTS
+// ACTIVE SESSIONS FILE SAFE
+// ===============================
+let activeSessions = fs.existsSync("activeSessions.json")
+  ? JSON.parse(fs.readFileSync("activeSessions.json"))
+  : {};
+
+function saveActiveSessions(){
+  fs.writeFileSync("activeSessions.json", JSON.stringify(activeSessions,null,2));
+}
+
+
+// ===============================
+// BLOCKED FAKE USERS
 // ===============================
 let blockedAttempts = fs.existsSync("blockedAttempts.json")
   ? JSON.parse(fs.readFileSync("blockedAttempts.json"))
@@ -36,7 +51,7 @@ function saveBlockedAttempts(){
 
 
 // ===============================
-// GENUINE LOGIN LOGS
+// LOGIN LOGS
 // ===============================
 let loginLogs = fs.existsSync("loginLogs.json")
   ? JSON.parse(fs.readFileSync("loginLogs.json"))
@@ -48,7 +63,7 @@ function saveLoginLogs(){
 
 
 // ===============================
-// GET CLEAN REAL IP FROM RENDER
+// GET REAL IP
 // ===============================
 function getClientIP(req){
   let ip =
@@ -58,13 +73,8 @@ function getClientIP(req){
     req.ip ||
     "";
 
-  if(ip.includes(",")){
-    ip = ip.split(",")[0].trim();
-  }
-
-  if(ip.includes("::ffff:")){
-    ip = ip.replace("::ffff:", "");
-  }
+  if(ip.includes(",")) ip = ip.split(",")[0].trim();
+  if(ip.includes("::ffff:")) ip = ip.replace("::ffff:","");
 
   return ip;
 }
@@ -73,36 +83,39 @@ function getClientIP(req){
 // ===============================
 // EXPIRY CHECK
 // ===============================
-function isExpired(expiresOn){
+function isExpired(email, expiresOn){
+
+  if(ADMIN_EMAILS.includes(email.toLowerCase())){
+    return false;
+  }
+
   const expiryDate = new Date(expiresOn);
-  const today = new Date();
   expiryDate.setHours(23,59,59,999);
-  return today > expiryDate;
+
+  return new Date() > expiryDate;
 }
 
 
 // ===============================
 // EXPIRING SOON CHECK
 // ===============================
-function getExpiringData(expiresOn){
-  const expiryDate = new Date(expiresOn);
-  const today = new Date();
+function getExpiringData(email, expiresOn){
 
-  expiryDate.setHours(23,59,59,999);
-
-  const diffTime = expiryDate - today;
-  const diffDays = diffTime / (1000*60*60*24);
-
-  if(diffDays <= 3 && diffDays >= 0){
+  if(ADMIN_EMAILS.includes(email.toLowerCase())){
     return {
-      expiringSoon:true,
-      expiryDate:expiresOn
+      expiringSoon:false,
+      expiryDate:"2099-12-31"
     };
   }
 
+  const expiryDate = new Date(expiresOn);
+  expiryDate.setHours(23,59,59,999);
+
+  const diffDays = (expiryDate - new Date())/(1000*60*60*24);
+
   return {
-    expiringSoon:false,
-    expiryDate:expiresOn
+    expiringSoon: diffDays <= 3 && diffDays >= 0,
+    expiryDate: expiresOn
   };
 }
 
@@ -112,6 +125,7 @@ function getExpiringData(expiresOn){
 // LOGIN ROUTE
 // ===============================
 app.post("/login",(req,res)=>{
+
   const { email, fingerprint } = req.body;
 
   if(!email){
@@ -121,43 +135,42 @@ app.post("/login",(req,res)=>{
   const normalizedEmail = email.toLowerCase().trim();
   const ip = getClientIP(req);
 
-
-  // =========================================
-  // PERMANENT BLOCK CHECK FOR FAKE USERS
-  // =========================================
-  const blocked = blockedAttempts.find(b =>
-    b.email === normalizedEmail ||
-    b.fingerprint === fingerprint ||
-    (b.email === normalizedEmail && b.ip === ip)
-  );
-
-  if(blocked){
-    return res.json({ blocked:true });
-  }
-
-
-  // =========================================
-  // FIND REGISTERED STUDENT
-  // =========================================
   const student = students.find(s =>
     s.email.toLowerCase() === normalizedEmail
   );
 
 
-  // =========================================
-  // TRAP MODE FOR UNREGISTERED EMAIL
-  // =========================================
+  // genuine student remove old fake block
+  if(student){
+    blockedAttempts = blockedAttempts.filter(b => b.email !== normalizedEmail);
+    saveBlockedAttempts();
+  }
+
+
+  // ===============================
+  // FAKE USER HANDLING
+  // ===============================
   if(!student){
+
+    const permanentlyBlocked = blockedAttempts.find(b =>
+      b.email === normalizedEmail ||
+      b.fingerprint === fingerprint
+    );
+
+    if(permanentlyBlocked){
+      return res.json({ blocked:true });
+    }
 
     const trapToken = "trap_" + Math.random().toString(36).substring(2);
 
     activeSessions[normalizedEmail] = {
       token: trapToken,
-      trap: true,
+      trap:true,
       loginTime: Date.now(),
       ip,
       fingerprint
     };
+    saveActiveSessions();
 
     blockedAttempts.push({
       email: normalizedEmail,
@@ -166,10 +179,9 @@ app.post("/login",(req,res)=>{
       blocked:true,
       firstAttempt:new Date().toISOString()
     });
-
     saveBlockedAttempts();
 
-    console.log("🚨 FAKE LOGIN TRAP:", normalizedEmail, ip);
+    console.log("🚨 FAKE LOGIN:", normalizedEmail);
 
     return res.json({
       trap:true,
@@ -179,24 +191,19 @@ app.post("/login",(req,res)=>{
   }
 
 
-  // =========================================
-  // EXPIRED ACCOUNT CHECK
-  // =========================================
-  if(isExpired(student.expiresOn)){
+  // ===============================
+  // EXPIRED ACCOUNT
+  // ===============================
+  if(isExpired(normalizedEmail, student.expiresOn)){
     return res.json({ expired:true });
   }
 
-
-  // =========================================
-  // EXPIRING SOON INFO
-  // =========================================
-  const expiryInfo = getExpiringData(student.expiresOn);
+  const expiryInfo = getExpiringData(normalizedEmail, student.expiresOn);
 
 
-  // =========================================
-  // GENUINE LOGIN CREATE NEW SESSION
-  // opening elsewhere auto destroys old session
-  // =========================================
+  // ===============================
+  // GENUINE LOGIN SESSION
+  // ===============================
   const token = Math.random().toString(36).substring(2);
 
   activeSessions[normalizedEmail] = {
@@ -205,6 +212,7 @@ app.post("/login",(req,res)=>{
     ip,
     fingerprint
   };
+  saveActiveSessions();
 
 
   loginLogs.push({
@@ -213,9 +221,14 @@ app.post("/login",(req,res)=>{
     fingerprint,
     loginTime:new Date().toISOString()
   });
+
+  if(loginLogs.length > 500){
+    loginLogs = loginLogs.slice(-500);
+  }
+
   saveLoginLogs();
 
-  console.log("✅ GENUINE LOGIN:", normalizedEmail, ip);
+  console.log("✅ GENUINE LOGIN:", normalizedEmail);
 
   return res.json({
     token,
@@ -231,6 +244,7 @@ app.post("/login",(req,res)=>{
 // VALIDATE ROUTE
 // ===============================
 app.post("/validate",(req,res)=>{
+
   const { email, token, fingerprint } = req.body;
 
   if(!email || !token){
@@ -247,17 +261,17 @@ app.post("/validate",(req,res)=>{
   }
 
 
-  // =========================================
-  // TRAP SESSION VALIDATION
-  // =========================================
+  // ===============================
+  // TRAP VALIDATE
+  // ===============================
   if(session.trap){
 
-    const trapValid =
+    const sameDevice =
       session.token === token &&
       session.ip === ip &&
       session.fingerprint === fingerprint;
 
-    if(!trapValid){
+    if(!sameDevice){
       return res.json({ valid:false });
     }
 
@@ -265,6 +279,7 @@ app.post("/validate",(req,res)=>{
 
     if(elapsed > 5*60*1000){
       delete activeSessions[normalizedEmail];
+      saveActiveSessions();
       return res.json({ valid:false, trapExpired:true });
     }
 
@@ -276,9 +291,9 @@ app.post("/validate",(req,res)=>{
   }
 
 
-  // =========================================
-  // GENUINE ACCOUNT VALIDATION
-  // =========================================
+  // ===============================
+  // GENUINE VALIDATE
+  // ===============================
   const student = students.find(s =>
     s.email.toLowerCase() === normalizedEmail
   );
@@ -287,12 +302,11 @@ app.post("/validate",(req,res)=>{
     return res.json({ valid:false });
   }
 
-  if(isExpired(student.expiresOn)){
+  if(isExpired(normalizedEmail, student.expiresOn)){
     return res.json({ valid:false, expired:true });
   }
 
-  const expiryInfo = getExpiringData(student.expiresOn);
-
+  const expiryInfo = getExpiringData(normalizedEmail, student.expiresOn);
 
   const valid =
     session.token === token &&
@@ -319,10 +333,8 @@ app.get("/",(req,res)=>{
 });
 
 
-
-
 // ===============================
-// SERVER START
+// START SERVER
 // ===============================
 const PORT = process.env.PORT || 3000;
 
